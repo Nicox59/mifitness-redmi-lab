@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'cl.niar.resumenreloj'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'cl.niar.resumenreloj'
+        minSdk 30
+        targetSdk 35
+        versionCode 2
+        versionName '0.2'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

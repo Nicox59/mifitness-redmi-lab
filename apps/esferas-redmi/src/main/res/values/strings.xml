@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Esferas Redmi</string>
+    <string name="face_title">Linterna Verde</string>
+    <string name="face_device">REDMI Watch 6 Active</string>
+    <string name="face_preview">Vista previa de Linterna Verde</string>
+    <string name="face_id">Archivo de esfera dinámico · ID %1$d</string>
+    <string name="install_direct">Instalar en el Redmi</string>
+    <string name="check_catalog">Comparar Capybara</string>
+    <string name="transfer_control">Transferir Capybara</string>
+    <string name="transfer_control_progress">Enviando Capybara · %1$d%%</string>
+    <string name="check_catalog_running">Consultando Capybara en el reloj…</string>
+    <string name="check_catalog_present">Capybara está en la lista del reloj. Preparación local sin licencia de catálogo · código %1$d.</string>
+    <string name="check_catalog_absent">Capybara no aparece en el reloj. Preparación local sin licencia de catálogo · código %1$d.</string>
+    <string name="save_face">Guardar archivo .face</string>
+    <string name="initial_status">Detén Mi Fitness temporalmente para que el cargador pueda usar Bluetooth.</string>
+    <string name="face_invalid">No se pudo verificar el archivo de Linterna Verde.</string>
+    <string name="save_error">No se pudo guardar el archivo de esfera.</string>
+    <string name="save_ok">Guardaste Linterna-Verde.face.</string>
+    <string name="bluetooth_check">Comprobar Bluetooth clásico</string>
+    <string name="bluetooth_permission">Autoriza el acceso a dispositivos cercanos para probar el Redmi.</string>
+    <string name="bluetooth_unavailable">Activa Bluetooth en el teléfono.</string>
+    <string name="bluetooth_unpaired">Android todavía no muestra el Redmi Watch 6 Active vinculado.</string>
+    <string name="bluetooth_multiple">Hay más de un Redmi Watch 6 Active vinculado.</string>
+    <string name="bluetooth_connecting">Abriendo la conexión Bluetooth del Redmi…</string>
+    <string name="bluetooth_version">El Redmi respondió por Bluetooth clásico (SPP %1$d) y solicitó su clave de vinculación.</string>
+    <string name="bluetooth_connect_error">No se pudo abrir el enlace Bluetooth clásico. Pausa Mi Fitness o Notify si alguna está conectada.</string>
+    <string name="bluetooth_no_reply">El enlace Bluetooth clásico se abrió. El reloj todavía no respondió a la consulta de versión.</string>
+    <string name="bluetooth_session_error">El Redmi respondió por Bluetooth clásico (SPP %1$d), pero no confirmó la apertura de sesión.</string>
+    <string name="bluetooth_auth_unsupported">El Redmi respondió por Bluetooth clásico (SPP %1$d), pero no confirmó el intercambio de autenticación.</string>
+    <string name="key_title">Clave de vinculación del Redmi</string>
+    <string name="key_help">Usa la clave de 32 caracteres del vínculo existente. La app la usa durante esta sesión.</string>
+    <string name="key_invalid">Introduce 32 dígitos hexadecimales.</string>
+    <string name="install_authenticating">Autenticando y preparando la esfera…</string>
+    <string name="install_progress">Enviando Linterna Verde · %1$d%%</string>
+    <string name="install_verifying">Comprobando la esfera en el reloj…</string>
+    <string name="install_activated">El reloj confirmó Linterna Verde como esfera activa.</string>
+    <string name="install_confirmed">Linterna Verde aparece en la lista del reloj. Puedes elegirla en el reloj.</string>
+    <string name="install_error">La instalación no se completó. Vuelve a comprobar Bluetooth.</string>
+</resources>

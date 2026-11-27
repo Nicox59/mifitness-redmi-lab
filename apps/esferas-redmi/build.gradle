@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'cl.niar.esferasredmi'
+    compileSdk 35
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId 'cl.niar.esferasredmi'
+        minSdk 31
+        targetSdk 34
+        versionCode 6
+        versionName '0.4.2'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
+}

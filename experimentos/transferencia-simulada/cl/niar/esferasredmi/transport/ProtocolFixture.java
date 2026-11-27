@@ -1,0 +1,143 @@
+package cl.niar.esferasredmi.transport;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.*;
+import java.nio.file.*;
+import java.util.Arrays;
+import java.util.concurrent.*;
+
+public final class ProtocolFixture {
+    public static void main(String[] args) throws Exception {
+        byte[] face = Files.readAllBytes(Path.of(args[0]));
+        byte[] mockKey = new byte[16];
+        Arrays.fill(mockKey, (byte) 17);
+        PipedInputStream phoneIn = new PipedInputStream(16384);
+        PipedInputStream watchIn = new PipedInputStream(16384);
+        PipedOutputStream phoneOut = new PipedOutputStream(watchIn);
+        PipedOutputStream watchOut = new PipedOutputStream(phoneIn);
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        ExecutorService mock = Executors.newSingleThreadExecutor();
+        Future<?> future = mock.submit(() -> watch(new DataInputStream(watchIn), watchOut, face, mockKey));
+        try {
+            SppSession session = new SppSession(phoneIn, phoneOut, phoneIn, timer);
+            session.start();
+            Class<?> installer = Class.forName("cl.niar.esferasredmi.RedmiInstaller");
+            Method auth = installer.getDeclaredMethod("authenticate", SppSession.class, byte[].class);
+            auth.setAccessible(true);
+            auth.invoke(null, session, mockKey);
+            Method install = installer.getDeclaredMethod("install", SppSession.class, byte[].class,
+                    java.util.function.IntConsumer.class);
+            install.setAccessible(true);
+            int[] progress = {-1};
+            check(Boolean.TRUE.equals(install.invoke(null, session, face,
+                    (java.util.function.IntConsumer) value -> progress[0] = value)), "not active");
+            check(progress[0] == 100, "missing full progress");
+            future.get(5, TimeUnit.SECONDS);
+            System.out.println("Simulated watch confirmed authentication, all 435261 original bytes and activation of ID 30934.");
+        } finally {
+            phoneOut.close();
+            phoneIn.close();
+            timer.shutdownNow();
+            mock.shutdownNow();
+        }
+    }
+
+    private static Void watch(DataInputStream input, OutputStream output, byte[] expected, byte[] key) throws Exception {
+        byte[] watchNonce = new byte[16];
+        Arrays.fill(watchNonce, (byte) 39);
+        byte[] phoneNonce = null;
+        byte[] clientEncrypt = null;
+        byte[] clientDecrypt = null;
+        int replySeq = 0;
+        int partIndex = 0;
+        boolean active = false;
+        ByteArrayOutputStream filePayload = new ByteArrayOutputStream();
+        for (boolean done = false; !done;) {
+            byte[] header = input.readNBytes(8);
+            check(header.length == 8, "fixture link closed");
+            int length = (header[4] & 255) | ((header[5] & 255) << 8);
+            byte[] packet = Arrays.copyOf(header, length + 8);
+            input.readFully(packet, 8, length);
+            SppV2.Decoded frame = SppV2.decodeOne(packet, 0, packet.length);
+            check(frame != null, "bad frame");
+            if (frame.type == SppV2.TYPE_ACK) continue;
+            if (frame.type == SppV2.TYPE_SESSION) {
+                output.write(SppV2.frame(SppV2.TYPE_SESSION, 0, new byte[] {2}));
+                output.flush();
+                continue;
+            }
+            output.write(SppV2.ack(frame.seq));
+            output.flush();
+            byte[] bytes = Arrays.copyOfRange(frame.payload, 2, frame.payload.length);
+            if (frame.payload[0] == SppV2.RAW_DATA) {
+                var part = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+                int count = Short.toUnsignedInt(part.getShort());
+                check(Short.toUnsignedInt(part.getShort()) == ++partIndex, "out-of-order chunk");
+                filePayload.write(bytes, 4, bytes.length - 4);
+                if (partIndex == count) {
+                    byte[] transfer = filePayload.toByteArray();
+                    check(transfer[1] == 16, "file type changed");
+                    check(ByteBuffer.wrap(transfer).order(ByteOrder.LITTLE_ENDIAN).getInt(18) == expected.length, "file length changed");
+                    int crcOffset = transfer.length - 4;
+                    check(ByteBuffer.wrap(transfer).order(ByteOrder.LITTLE_ENDIAN).getInt(crcOffset)
+                            == (int) XiaomiCrypto.crc32(transfer, crcOffset), "incorrect CRC");
+                    check(Arrays.equals(expected, Arrays.copyOfRange(transfer, 22, crcOffset)), "original face mutated");
+                }
+                continue;
+            }
+            boolean encrypted = frame.payload[1] == SppV2.OP_ENCRYPTED;
+            var command = Proto.parseCommand(encrypted ? XiaomiCrypto.ctrCrypt(clientEncrypt, bytes) : bytes);
+            byte[] reply;
+            if (command.type == 1 && command.subtype == 26) {
+                byte[] challenge = Proto.first(Proto.parse(command.auth), 30).bytes;
+                phoneNonce = Proto.first(Proto.parse(challenge), 1).bytes;
+                byte[] derivation = XiaomiCrypto.computeStep3(key, phoneNonce, watchNonce);
+                clientDecrypt = Arrays.copyOfRange(derivation, 0, 16);
+                clientEncrypt = Arrays.copyOfRange(derivation, 16, 32);
+                byte[] confirm = XiaomiCrypto.hmacSha256(clientDecrypt, ByteBuffer.allocate(32).put(watchNonce).put(phoneNonce).array());
+                reply = Proto.command(1, 26, new Proto.Writer().msg(31,
+                        new Proto.Writer().bytes(1, watchNonce).bytes(2, confirm)).build(), null, null);
+            } else if (command.type == 1 && command.subtype == 27) {
+                byte[] confirmation = Proto.first(Proto.parse(command.auth), 32).bytes;
+                check(Arrays.equals(Proto.first(Proto.parse(confirmation), 1).bytes,
+                        XiaomiCrypto.hmacSha256(clientEncrypt, ByteBuffer.allocate(32).put(phoneNonce).put(watchNonce).array())), "auth confirmation invalid");
+                reply = Proto.command(1, 27, new Proto.Writer().msg(33, new Proto.Writer().u32(1, 1)).build(), null, null);
+            } else if (command.type == 4 && command.subtype == 0) {
+                var list = new Proto.Writer().msg(1, new Proto.Writer().string(1, "10245"));
+                if (partIndex > 0) list.msg(1, new Proto.Writer().string(1, "30934").u32(3, active ? 1 : 0));
+                reply = Proto.command(4, 0, null, new Proto.Writer().msg(1, list).build(), null);
+                done = active;
+            } else if (command.type == 4 && command.subtype == 4) {
+                var request = Proto.parse(Proto.first(Proto.parse(command.watchface), 6).bytes);
+                check(Arrays.equals(Proto.first(request, 1).bytes, "30934".getBytes())
+                        && Proto.first(request, 2).varint == expected.length, "incorrect install ID or length");
+                reply = Proto.command(4, 4, null, new Proto.Writer().u32(5, 0).build(), null);
+            } else if (command.type == 22 && command.subtype == 0) {
+                reply = Proto.command(22, 0, null, null, new Proto.Writer().msg(2,
+                        new Proto.Writer().bytes(1, XiaomiCrypto.md5(expected)).u32(2, 0).u32(5, 4096)).build());
+            } else if (command.type == 4 && command.subtype == 1) {
+                active = true;
+                continue;
+            } else {
+                throw new AssertionError("Unexpected command " + command.type + "/" + command.subtype);
+            }
+            XiaomiCrypto.SessionKeys responseKeys = null;
+            if (encrypted) {
+                responseKeys = new XiaomiCrypto.SessionKeys();
+                System.arraycopy(clientDecrypt, 0, responseKeys.encKey, 0, 16);
+            }
+            output.write(SppV2.frame(SppV2.TYPE_DATA, replySeq++ & 255,
+                    SppV2.dataPayload(SppV2.RAW_PROTOBUF, reply, responseKeys)));
+            output.flush();
+            if (done) {
+                check(input.readNBytes(8).length == 8, "missing final ACK");
+            }
+        }
+        return null;
+    }
+
+    private static void check(boolean valid, String diagnostic) {
+        if (!valid) throw new AssertionError(diagnostic);
+    }
+}
