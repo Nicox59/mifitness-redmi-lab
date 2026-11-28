@@ -2,7 +2,7 @@
 
 ## Proyectos Android
 
-Cada carpeta de la tabla es un proyecto Gradle independiente. Instala **Android SDK Platform 35**, usa **JDK 17 o superior** y selecciona **Gradle 8.9**. Los proyectos usan Android Gradle Plugin 8.7.3. Se pueden abrir por separado en Android Studio.
+Cada carpeta de la tabla es un proyecto Gradle independiente. Instala **Android SDK Platform 35**, usa **JDK 17** y selecciona **Gradle 8.9**. Los proyectos usan Android Gradle Plugin 8.7.3. Se pueden abrir por separado en Android Studio.
 
 | Carpeta | Uso | Android mínimo |
 | --- | --- | --- |
@@ -20,9 +20,9 @@ gradle -p experimentos/sonda-ble assembleDebug lintDebug
 gradle -p experimentos/notificaciones-simuladas assembleDebug lintDebug
 ```
 
-Gradle deja los APK de depuración en `build/outputs/apk/debug/` de cada módulo. En **Resumen para reloj**, el módulo está en `apps/resumen-reloj/app`. Las apps usan permisos de Android para notificaciones o dispositivos cercanos, según la función.
+Gradle deja los APK de depuración en `build/outputs/apk/debug/` de cada módulo. **Esferas Redmi** genera `apps/esferas-redmi/build/outputs/apk/debug/EsferasRedmi-debug.apk`. **Resumen para reloj** genera `apps/resumen-reloj/app/build/outputs/apk/debug/app-debug.apk`. Las apps usan permisos de Android para notificaciones o dispositivos cercanos, según la función.
 
-**Esferas Redmi** usa **Android SDK Build Tools 35.0.0**. Instálalas desde el SDK Manager si aún no están disponibles.
+**Esferas Redmi** usa **Android SDK Build Tools 35.0.0**. Los demás proyectos usan las **Build Tools 34.0.0** predeterminadas por Android Gradle Plugin 8.7. Instálalas desde el SDK Manager si aún faltan. [Compatibilidad de Android Gradle Plugin 8.7](https://developer.android.com/build/releases/agp-8-7-0-release-notes#compatibility)
 
 ## Comprobar el resumen con mensajes sintéticos
 
@@ -74,9 +74,6 @@ El resultado esperado confirma autenticación, recepción de **435.261 bytes**, 
 
 ## Cargador en el reloj físico
 
-1. Instala el APK de Esferas Redmi que genera la compilación. Concede el permiso de **Dispositivos cercanos** cuando lo solicite.
-2. Usa el vínculo existente y libera el canal Bluetooth de Mi Fitness y Notify durante la prueba. En el Samsung, ambas apps se desactivaron temporalmente porque Mi Fitness seguía reconectando en segundo plano.
-3. Pulsa **Instalar en el Redmi** e introduce la clave de 32 dígitos hexadecimales del vínculo directamente en la app. Esferas Redmi usa la clave en memoria durante la sesión.
-4. Espera la confirmación de instalación y luego vuelve a abrir las apps de sincronización. La pantalla da un resultado separado si el reloj confirma que la esfera aparece en la lista y queda pendiente activarla.
+Para ejecutar la prueba con el reloj, sigue los pasos de instalación y libera el canal Bluetooth durante el envío. [Guía de instalación de Linterna Verde](INSTALAR-ESFERA.md)
 
 El **Redmi Watch 6 Active Global 3.230.201** recibió el binario con ID **10934**, devolvió **3 (`INSTALL_USED`)** y lo confirmó como activo. La retransmisión anterior de Capybara se conserva como control de diagnóstico y requiere el archivo exacto del catálogo. [Prueba física](BITACORA.md#linterna-verde-con-id-10934)
