@@ -8,6 +8,8 @@ import java.util.Arrays;
 import java.util.concurrent.*;
 
 public final class ProtocolFixture {
+    private static final String FACE_ID = "10934";
+
     public static void main(String[] args) throws Exception {
         byte[] face = Files.readAllBytes(Path.of(args[0]));
         byte[] mockKey = new byte[16];
@@ -34,7 +36,8 @@ public final class ProtocolFixture {
                     (java.util.function.IntConsumer) value -> progress[0] = value)), "not active");
             check(progress[0] == 100, "missing full progress");
             future.get(5, TimeUnit.SECONDS);
-            System.out.println("Simulated watch confirmed authentication, all 435261 original bytes and activation of ID 30934.");
+            System.out.println("Simulated watch confirmed authentication, all " + face.length
+                    + " original bytes and activation of ID " + FACE_ID + ".");
         } finally {
             phoneOut.close();
             phoneIn.close();
@@ -83,6 +86,13 @@ public final class ProtocolFixture {
                     check(ByteBuffer.wrap(transfer).order(ByteOrder.LITTLE_ENDIAN).getInt(crcOffset)
                             == (int) XiaomiCrypto.crc32(transfer, crcOffset), "incorrect CRC");
                     check(Arrays.equals(expected, Arrays.copyOfRange(transfer, 22, crcOffset)), "original face mutated");
+                    XiaomiCrypto.SessionKeys resultKeys = new XiaomiCrypto.SessionKeys();
+                    System.arraycopy(clientDecrypt, 0, resultKeys.encKey, 0, 16);
+                    byte[] finish = Proto.command(4, 5, null, new Proto.Writer().msg(7,
+                            new Proto.Writer().string(1, FACE_ID).u32(2, 3)).build(), null);
+                    output.write(SppV2.frame(SppV2.TYPE_DATA, replySeq++ & 255,
+                            SppV2.dataPayload(SppV2.RAW_PROTOBUF, finish, resultKeys)));
+                    output.flush();
                 }
                 continue;
             }
@@ -105,12 +115,12 @@ public final class ProtocolFixture {
                 reply = Proto.command(1, 27, new Proto.Writer().msg(33, new Proto.Writer().u32(1, 1)).build(), null, null);
             } else if (command.type == 4 && command.subtype == 0) {
                 var list = new Proto.Writer().msg(1, new Proto.Writer().string(1, "10245"));
-                if (partIndex > 0) list.msg(1, new Proto.Writer().string(1, "30934").u32(3, active ? 1 : 0));
+                if (partIndex > 0) list.msg(1, new Proto.Writer().string(1, FACE_ID).u32(3, active ? 1 : 0));
                 reply = Proto.command(4, 0, null, new Proto.Writer().msg(1, list).build(), null);
                 done = active;
             } else if (command.type == 4 && command.subtype == 4) {
                 var request = Proto.parse(Proto.first(Proto.parse(command.watchface), 6).bytes);
-                check(Arrays.equals(Proto.first(request, 1).bytes, "30934".getBytes())
+                check(Arrays.equals(Proto.first(request, 1).bytes, FACE_ID.getBytes())
                         && Proto.first(request, 2).varint == expected.length, "incorrect install ID or length");
                 reply = Proto.command(4, 4, null, new Proto.Writer().u32(5, 0).build(), null);
             } else if (command.type == 22 && command.subtype == 0) {

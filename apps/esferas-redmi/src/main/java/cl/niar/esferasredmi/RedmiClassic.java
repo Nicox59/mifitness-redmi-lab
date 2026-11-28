@@ -74,10 +74,28 @@ final class RedmiClassic {
     }
 
     static boolean install(Context context, byte[] face, byte[] key, IntConsumer progress) throws IOException {
-        return withSession(context, (session, version) -> {
-            RedmiInstaller.authenticate(session, key);
-            return RedmiInstaller.install(session, face, progress);
-        });
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return withSession(context, (session, version) -> {
+                    RedmiInstaller.authenticate(session, key);
+                    return RedmiInstaller.install(session, face, progress);
+                });
+            } catch (LinkOpenException error) {
+                if (attempt == 3) throw error;
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw error;
+                }
+            }
+        }
+    }
+
+    private static final class LinkOpenException extends IOException {
+        LinkOpenException(String message, IOException cause) {
+            super(message, cause);
+        }
     }
 
     static RedmiInstaller.CatalogResult checkCatalogFace(Context context, byte[] key) throws IOException {
@@ -104,7 +122,7 @@ final class RedmiClassic {
             try {
                 socket.connect();
             } catch (IOException error) {
-                throw new IOException(context.getString(R.string.bluetooth_connect_error), error);
+                throw new LinkOpenException(context.getString(R.string.bluetooth_connect_error), error);
             }
             try {
                 socket.getOutputStream().write(VERSION_REQUEST);

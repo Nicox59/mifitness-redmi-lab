@@ -95,6 +95,14 @@ final class RedmiInstaller {
 
         transferFile(session, file, XiaomiCrypto.md5(file), progress);
 
+        Proto.InstallFinish finish = Proto.parseInstallFinish(session.waitFor(WATCHFACE, INSTALL_RESULT).watchface);
+        if (finish == null || !id.equals(finish.id)) {
+            throw new IOException("El resultado final del reloj no corresponde a Linterna Verde.");
+        }
+        if (finish.status != 2 && finish.status != 3) {
+            throw new IOException("El reloj rechazó Linterna Verde después del envío (código " + finish.status + ").");
+        }
+
         Proto.FaceInfo added = null;
         for (int attempt = 0; attempt < 3 && added == null; attempt++) {
             added = findFace(listFaces(session), id);

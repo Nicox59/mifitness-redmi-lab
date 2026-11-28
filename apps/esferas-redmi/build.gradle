@@ -3,6 +3,7 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
     namespace 'cl.niar.esferasredmi'
     compileSdk 35
+    buildToolsVersion '35.0.0'
 
     buildFeatures {
         buildConfig true
@@ -12,8 +13,8 @@ android {
         applicationId 'cl.niar.esferasredmi'
         minSdk 31
         targetSdk 34
-        versionCode 6
-        versionName '0.4.2'
+        versionCode 7
+        versionName '0.5.0'
     }
 
     compileOptions {

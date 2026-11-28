@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
 
 final class LinternaFace {
-    static final int ID = 30934;
+    static final int ID = 10934;
     static final String FILE_NAME = "Linterna-Verde.face";
     static final String MIME_TYPE = "application/octet-stream";
 

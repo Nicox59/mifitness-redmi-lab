@@ -1,5 +1,5 @@
+import argparse
 import struct
-import sys
 import zlib
 from pathlib import Path
 
@@ -30,11 +30,13 @@ def fields(payload):
         yield key >> 3, value
 
 
-def unpack_file(payload):
+def unpack_file(payload, expected_id):
     magic, version, face_id, file_size, count = struct.unpack_from('<4s4I', payload)
-    assert (magic, version, face_id, file_size) == (b'lqsw', 7, 30934, len(payload) - 36)
+    assert (magic, version, face_id, file_size) == (b'lqsw', 7, expected_id, len(payload) - 36)
     result = {}
     cursor = 36 + 44 * count
+    directory_checksum, = struct.unpack_from('<I', payload, 20)
+    assert zlib.crc32(payload[:20] + payload[36:cursor]) == directory_checksum
     for index in range(count):
         name, start, size, checksum = struct.unpack_from('<32sIII', payload, 36 + index * 44)
         assert start == cursor
@@ -47,11 +49,15 @@ def unpack_file(payload):
     return result
 
 
-binary = Path(sys.argv[1]).read_bytes()
-entries = unpack_file(binary)
+parser = argparse.ArgumentParser(description='Valida la esfera Linterna Verde compilada con EasyFace.')
+parser.add_argument('archivo', type=Path)
+parser.add_argument('--id', type=int, default=30934, help='ID esperado en la cabecera y en los recursos')
+args = parser.parse_args()
+entries = unpack_file(args.archivo.read_bytes(), args.id)
 assert b'.//entry_07_ES_ES.bin' in entries
 resource = entries[b'.//resource.bin']
 assert resource[:4] == b'wfxm'
+assert resource[8:32].split(b'\0', 1)[0] == str(args.id).encode('ascii')
 cfg_size, map_size, blob_size = struct.unpack_from('<III', resource, 40)
 assert 64 + cfg_size + map_size + blob_size == len(resource)
 for idx in range(1, 6):
