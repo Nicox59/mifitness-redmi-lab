@@ -3,6 +3,7 @@ package cl.niar.esferasredmi.transport;
 
 import android.bluetooth.BluetoothSocket;
 
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,7 +42,7 @@ public final class SppSession {
                ScheduledExecutorService timer) {
         this.connection = connection;
         this.timer = timer;
-        this.input = new DataInputStream(input);
+        this.input = new DataInputStream(new BufferedInputStream(input, 8192));
         this.output = output;
     }
 
@@ -69,17 +70,21 @@ public final class SppSession {
         send(SppV2.RAW_PROTOBUF, protobuf, auth ? null : keys, COMMAND_TIMEOUT);
     }
 
-    public void sendChunk(byte[] bytes) throws IOException {
+    public void sendChunk(byte[] bytes, int length) throws IOException {
         if (keys == null) {
             throw new IOException("Falta autenticar la sesión Bluetooth.");
         }
-        send(SppV2.RAW_DATA, bytes, null, CHUNK_TIMEOUT);
+        sendFrame(SppV2.chunkFrame(sequence, bytes, length), CHUNK_TIMEOUT);
     }
 
     private void send(int channel, byte[] body, XiaomiCrypto.SessionKeys encryption, int seconds) throws IOException {
         byte[] payload = SppV2.dataPayload(channel, body, encryption);
+        sendFrame(SppV2.frame(SppV2.TYPE_DATA, sequence, payload), seconds);
+    }
+
+    private void sendFrame(byte[] frame, int seconds) throws IOException {
         within(seconds, () -> {
-            write(SppV2.frame(SppV2.TYPE_DATA, sequence, payload));
+            write(frame);
             while (true) {
                 SppV2.Decoded reply = readFrame();
                 if (reply.type == SppV2.TYPE_ACK && reply.seq == sequence) {

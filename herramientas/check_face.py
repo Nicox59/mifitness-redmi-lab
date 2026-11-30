@@ -49,9 +49,10 @@ def unpack_file(payload, expected_id):
     return result
 
 
-parser = argparse.ArgumentParser(description='Valida la esfera Linterna Verde compilada con EasyFace.')
+parser = argparse.ArgumentParser(description='Valida una edición de Linterna Verde compilada con EasyFace.')
 parser.add_argument('archivo', type=Path)
 parser.add_argument('--id', type=int, default=30934, help='ID esperado en la cabecera y en los recursos')
+parser.add_argument('--calorias', action='store_true', help='Comprueba la fuente de calorías activas de la edición Reactor')
 args = parser.parse_args()
 entries = unpack_file(args.archivo.read_bytes(), args.id)
 assert b'.//entry_07_ES_ES.bin' in entries
@@ -65,7 +66,10 @@ for idx in range(1, 6):
     assert (width, height, pixel_format) == (390, 450, 261)
     assert 64 + cfg_size + map_size <= start < start + length <= len(resource)
 
-num_sources = [11, 14, 29, 25, 100, 218]
+num_sources = [11, 14, 29, 25, 100]
+if args.calorias:
+    num_sources.append(109)
+num_sources.append(218)
 screens = [record for field, record in fields(resource[64:64 + cfg_size]) if field == 2]
 assert len(screens) == 5
 for screen in screens:
@@ -81,4 +85,4 @@ for screen in screens:
             numeric = dict(fields(dict(fields(container[10]))[7]))
         data_sources.append(numeric[5])
     assert data_sources == num_sources, data_sources
-print(f'{len(entries)} checksums correctos, 5 vistas previas de 390 × 450 y 6 campos dinámicos verificados.')
+print(f'{len(entries)} checksums correctos, 5 vistas previas de 390 × 450 y {len(num_sources)} campos dinámicos verificados.')

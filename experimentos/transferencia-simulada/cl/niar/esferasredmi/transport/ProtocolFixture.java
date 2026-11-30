@@ -8,10 +8,26 @@ import java.util.Arrays;
 import java.util.concurrent.*;
 
 public final class ProtocolFixture {
-    private static final String FACE_ID = "10934";
-
     public static void main(String[] args) throws Exception {
-        byte[] face = Files.readAllBytes(Path.of(args[0]));
+        Class<?> faceFile = Class.forName("cl.niar.esferasredmi.FaceFile");
+        Method parse = faceFile.getDeclaredMethod("parse", byte[].class);
+        parse.setAccessible(true);
+        byte[] original = Files.readAllBytes(Path.of(args[0]));
+        Object parsed = parse.invoke(null, original);
+        Field fieldId = faceFile.getDeclaredField("id");
+        fieldId.setAccessible(true);
+        Field fieldBytes = faceFile.getDeclaredField("bytes");
+        fieldBytes.setAccessible(true);
+        if (args.length > 1) {
+            Method convert = faceFile.getDeclaredMethod("withId", int.class);
+            convert.setAccessible(true);
+            parsed = convert.invoke(parsed, Integer.parseInt(args[1]));
+            check(fieldId.getInt(parse.invoke(null, original)) != fieldId.getInt(parsed),
+                    "conversion altered the original ID");
+        }
+        int resume = args.length > 2 ? Integer.parseInt(args[2]) : 0;
+        byte[] face = (byte[]) fieldBytes.get(parsed);
+        String faceId = Integer.toString(fieldId.getInt(parsed));
         byte[] mockKey = new byte[16];
         Arrays.fill(mockKey, (byte) 17);
         PipedInputStream phoneIn = new PipedInputStream(16384);
@@ -20,7 +36,7 @@ public final class ProtocolFixture {
         PipedOutputStream watchOut = new PipedOutputStream(phoneIn);
         ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
         ExecutorService mock = Executors.newSingleThreadExecutor();
-        Future<?> future = mock.submit(() -> watch(new DataInputStream(watchIn), watchOut, face, mockKey));
+        Future<?> future = mock.submit(() -> watch(new DataInputStream(watchIn), watchOut, face, mockKey, faceId, resume));
         try {
             SppSession session = new SppSession(phoneIn, phoneOut, phoneIn, timer);
             session.start();
@@ -28,16 +44,18 @@ public final class ProtocolFixture {
             Method auth = installer.getDeclaredMethod("authenticate", SppSession.class, byte[].class);
             auth.setAccessible(true);
             auth.invoke(null, session, mockKey);
-            Method install = installer.getDeclaredMethod("install", SppSession.class, byte[].class,
+            Method install = installer.getDeclaredMethod("install", SppSession.class, faceFile,
                     java.util.function.IntConsumer.class);
             install.setAccessible(true);
             int[] progress = {-1};
-            check(Boolean.TRUE.equals(install.invoke(null, session, face,
-                    (java.util.function.IntConsumer) value -> progress[0] = value)), "not active");
+            check(Boolean.TRUE.equals(install.invoke(null, session, parsed, (java.util.function.IntConsumer) value -> {
+                check(value > progress[0], "duplicate or out-of-order progress");
+                progress[0] = value;
+            })), "not active");
             check(progress[0] == 100, "missing full progress");
             future.get(5, TimeUnit.SECONDS);
             System.out.println("Simulated watch confirmed authentication, all " + face.length
-                    + " original bytes and activation of ID " + FACE_ID + ".");
+                    + " file bytes, resume at " + resume + " and activation of ID " + faceId + ".");
         } finally {
             phoneOut.close();
             phoneIn.close();
@@ -46,7 +64,8 @@ public final class ProtocolFixture {
         }
     }
 
-    private static Void watch(DataInputStream input, OutputStream output, byte[] expected, byte[] key) throws Exception {
+    private static Void watch(DataInputStream input, OutputStream output, byte[] expected, byte[] key,
+                              String faceId, int resume) throws Exception {
         byte[] watchNonce = new byte[16];
         Arrays.fill(watchNonce, (byte) 39);
         byte[] phoneNonce = null;
@@ -85,11 +104,11 @@ public final class ProtocolFixture {
                     int crcOffset = transfer.length - 4;
                     check(ByteBuffer.wrap(transfer).order(ByteOrder.LITTLE_ENDIAN).getInt(crcOffset)
                             == (int) XiaomiCrypto.crc32(transfer, crcOffset), "incorrect CRC");
-                    check(Arrays.equals(expected, Arrays.copyOfRange(transfer, 22, crcOffset)), "original face mutated");
+                    check(Arrays.equals(Arrays.copyOfRange(expected, resume, expected.length), Arrays.copyOfRange(transfer, 22, crcOffset)), "original face mutated");
                     XiaomiCrypto.SessionKeys resultKeys = new XiaomiCrypto.SessionKeys();
                     System.arraycopy(clientDecrypt, 0, resultKeys.encKey, 0, 16);
                     byte[] finish = Proto.command(4, 5, null, new Proto.Writer().msg(7,
-                            new Proto.Writer().string(1, FACE_ID).u32(2, 3)).build(), null);
+                            new Proto.Writer().string(1, faceId).u32(2, 3)).build(), null);
                     output.write(SppV2.frame(SppV2.TYPE_DATA, replySeq++ & 255,
                             SppV2.dataPayload(SppV2.RAW_PROTOBUF, finish, resultKeys)));
                     output.flush();
@@ -115,17 +134,17 @@ public final class ProtocolFixture {
                 reply = Proto.command(1, 27, new Proto.Writer().msg(33, new Proto.Writer().u32(1, 1)).build(), null, null);
             } else if (command.type == 4 && command.subtype == 0) {
                 var list = new Proto.Writer().msg(1, new Proto.Writer().string(1, "10245"));
-                if (partIndex > 0) list.msg(1, new Proto.Writer().string(1, FACE_ID).u32(3, active ? 1 : 0));
+                if (partIndex > 0) list.msg(1, new Proto.Writer().string(1, faceId).u32(3, active ? 1 : 0));
                 reply = Proto.command(4, 0, null, new Proto.Writer().msg(1, list).build(), null);
                 done = active;
             } else if (command.type == 4 && command.subtype == 4) {
                 var request = Proto.parse(Proto.first(Proto.parse(command.watchface), 6).bytes);
-                check(Arrays.equals(Proto.first(request, 1).bytes, FACE_ID.getBytes())
+                check(Arrays.equals(Proto.first(request, 1).bytes, faceId.getBytes())
                         && Proto.first(request, 2).varint == expected.length, "incorrect install ID or length");
                 reply = Proto.command(4, 4, null, new Proto.Writer().u32(5, 0).build(), null);
             } else if (command.type == 22 && command.subtype == 0) {
                 reply = Proto.command(22, 0, null, null, new Proto.Writer().msg(2,
-                        new Proto.Writer().bytes(1, XiaomiCrypto.md5(expected)).u32(2, 0).u32(5, 4096)).build());
+                        new Proto.Writer().bytes(1, XiaomiCrypto.md5(expected)).u32(2, 0).u32(4, resume).u32(5, 4096)).build());
             } else if (command.type == 4 && command.subtype == 1) {
                 active = true;
                 continue;

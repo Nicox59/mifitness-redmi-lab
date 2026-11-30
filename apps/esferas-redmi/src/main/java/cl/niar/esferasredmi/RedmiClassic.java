@@ -73,7 +73,7 @@ final class RedmiClassic {
         });
     }
 
-    static boolean install(Context context, byte[] face, byte[] key, IntConsumer progress) throws IOException {
+    static boolean install(Context context, FaceFile face, byte[] key, IntConsumer progress) throws IOException {
         for (int attempt = 1; ; attempt++) {
             try {
                 return withSession(context, (session, version) -> {

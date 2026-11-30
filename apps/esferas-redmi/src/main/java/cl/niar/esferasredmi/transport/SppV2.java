@@ -28,17 +28,41 @@ public final class SppV2 {
 
     public static final int SESSION_START_REQ = 1;
 
+    private static final int[] CRC_TABLE = crcTable();
+
     private SppV2() {}
 
     public static int crc16arc(byte[] payload) {
+        return crc16arc(payload, 0, payload.length);
+    }
+
+    private static int crc16arc(byte[] bytes, int start, int end) {
         int crc = 0;
-        for (byte b : payload) {
-            for (int j = 0; j < 8; j++) {
-                crc <<= 1;
-                if ((((crc >> 16) & 1) ^ ((b >> j) & 1)) == 1) crc ^= 0x8005;
-            }
+        for (int index = start; index < end; index++) {
+            crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[index]) & 0xff];
         }
-        return (Integer.reverse(crc) >>> 16) & 0xffff;
+        return crc;
+    }
+
+    private static int[] crcTable() {
+        int[] table = new int[256];
+        for (int value = 0; value < table.length; value++) {
+            int crc = value;
+            for (int bit = 0; bit < 8; bit++) {
+                crc = (crc >>> 1) ^ ((crc & 1) == 0 ? 0 : 0xa001);
+            }
+            table[value] = crc;
+        }
+        return table;
+    }
+
+    static byte[] chunkFrame(int sequence, byte[] data, int length) {
+        ByteBuffer frame = ByteBuffer.allocate(10 + length).order(ByteOrder.LITTLE_ENDIAN);
+        frame.put(PREAMBLE).put((byte) TYPE_DATA).put((byte) sequence);
+        frame.putShort((short) (2 + length)).putShort((short) 0);
+        frame.put((byte) RAW_DATA).put((byte) OP_PLAIN).put(data, 0, length);
+        frame.putShort(6, (short) crc16arc(frame.array(), 8, frame.position()));
+        return frame.array();
     }
 
     public static byte[] frame(int type, int seq, byte[] payload) {

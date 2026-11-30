@@ -6,11 +6,12 @@ Complementos Android y una esfera editable para el **Redmi Watch 6 Active Global
 | --- | --- |
 | [Resumen para reloj 0.2](apps/resumen-reloj/) | Los resúmenes de WhatsApp llegaron al reloj por Mi Fitness después de habilitar el reenvío para la app. |
 | [Linterna Verde](esferas/linterna-verde/) | Esfera dinámica propia con ID `10934`. El reloj confirmó su instalación y activación. |
-| [Esferas Redmi 0.5.0](apps/esferas-redmi/) | Cargador experimental para Android 12 o superior. Incluye la esfera validada en el Redmi físico. |
+| [Linterna Verde Reactor](esferas/linterna-verde-reactor/) | Nueva edición con calorías activas y tres paneles proyectados. ID `10935`. |
+| [Esferas Redmi 0.6.0](apps/esferas-redmi/) | Cargador experimental para Android 12 o superior. Abre y convierte archivos .face compatibles, guarda la clave y puede pausar Mi Fitness y Notify durante la instalación. |
 
-## Instalar Linterna Verde
+## Instalar y convertir esferas
 
-La guía cubre desde compilar el APK hasta confirmar que la esfera quedó activa. Incluye cómo usar la clave de tu vínculo existente, liberar el canal Bluetooth e interpretar la respuesta del reloj. [Guía de instalación](docs/INSTALAR-ESFERA.md)
+La guía explica cómo compilar el APK, importar una esfera propia, guardar la clave del vínculo y activar la pausa automática de las aplicaciones que compiten por Bluetooth. [Guía de instalación](docs/INSTALAR-ESFERA.md)
 
 El firmware **3.230.201** rechazaba el ID original `30934` con código **6** al preparar la instalación. La variante `10934` se transfirió y quedó activa en el Redmi físico. [Análisis del firmware y resultados](docs/BITACORA.md#regla-de-preparación-encontrada-en-el-firmware-global)
 

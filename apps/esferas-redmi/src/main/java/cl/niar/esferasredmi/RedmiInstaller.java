@@ -15,6 +15,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.CRC32;
 import java.util.function.IntConsumer;
 
 final class RedmiInstaller {
@@ -73,9 +74,12 @@ final class RedmiInstaller {
         }
     }
 
-    static boolean install(SppSession session, byte[] file, IntConsumer progress) throws IOException {
-        LinternaFace.verify(file);
-        String id = Integer.toString(LinternaFace.ID);
+    static boolean install(SppSession session, FaceFile face, IntConsumer progress) throws IOException {
+        if (!FaceFile.installable(face.id)) {
+            throw new IOException("Convierte la esfera a un ID entre 10000 y 11002 antes de instalar.");
+        }
+        String id = Integer.toString(face.id);
+        byte[] file = face.bytes;
         if (findFace(listFaces(session), id) != null) {
             throw new IOException("El reloj ya tiene una esfera con el mismo ID. Se conservó su copia.");
         }
@@ -97,10 +101,10 @@ final class RedmiInstaller {
 
         Proto.InstallFinish finish = Proto.parseInstallFinish(session.waitFor(WATCHFACE, INSTALL_RESULT).watchface);
         if (finish == null || !id.equals(finish.id)) {
-            throw new IOException("El resultado final del reloj no corresponde a Linterna Verde.");
+            throw new IOException("El resultado del reloj corresponde a un ID distinto de la esfera enviada.");
         }
         if (finish.status != 2 && finish.status != 3) {
-            throw new IOException("El reloj rechazó Linterna Verde después del envío (código " + finish.status + ").");
+            throw new IOException("El reloj rechazó la esfera después del envío (código " + finish.status + ").");
         }
 
         Proto.FaceInfo added = null;
@@ -233,23 +237,46 @@ final class RedmiInstaller {
 
     private static void upload(SppSession session, byte[] file, byte[] digest, int resume, int partSize,
                                IntConsumer progress) throws IOException {
-        ByteBuffer envelope = ByteBuffer.allocate(26 + file.length - resume).order(ByteOrder.LITTLE_ENDIAN);
-        envelope.put((byte) 0).put((byte) TYPE_WATCHFACE).put(digest).putInt(file.length);
-        envelope.put(file, resume, file.length - resume);
-        int lengthWithoutCrc = envelope.position();
-        envelope.putInt((int) XiaomiCrypto.crc32(envelope.array(), lengthWithoutCrc));
-        byte[] payload = envelope.array();
-        int total = (payload.length + partSize - 1) / partSize;
+        byte[] header = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
+                .put((byte) 0).put((byte) TYPE_WATCHFACE).put(digest).putInt(file.length).array();
+        CRC32 checksum = new CRC32();
+        checksum.update(header);
+        checksum.update(file, resume, file.length - resume);
+        byte[] trailer = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt((int) checksum.getValue()).array();
+        int fileEnd = header.length + file.length - resume;
+        int length = fileEnd + trailer.length;
+        int total = (length + partSize - 1) / partSize;
         if (total > 65_535) {
             throw new IOException("El tamaño de bloque requiere demasiados paquetes.");
         }
+        ByteBuffer block = ByteBuffer.allocate(4 + partSize).order(ByteOrder.LITTLE_ENDIAN);
+        int lastPercent = -1;
         for (int part = 0; part < total; part++) {
             int start = part * partSize;
-            int size = Math.min(partSize, payload.length - start);
-            ByteBuffer block = ByteBuffer.allocate(4 + size).order(ByteOrder.LITTLE_ENDIAN);
-            block.putShort((short) total).putShort((short) (part + 1)).put(payload, start, size);
-            session.sendChunk(block.array());
-            progress.accept((part + 1) * 100 / total);
+            int end = Math.min(start + partSize, length);
+            block.clear();
+            block.putShort((short) total).putShort((short) (part + 1));
+            int cursor = start;
+            if (cursor < header.length) {
+                int count = Math.min(header.length, end) - cursor;
+                block.put(header, cursor, count);
+                cursor += count;
+            }
+            if (cursor < fileEnd && cursor < end) {
+                int count = Math.min(fileEnd, end) - cursor;
+                block.put(file, resume + cursor - header.length, count);
+                cursor += count;
+            }
+            if (cursor < end) {
+                block.put(trailer, cursor - fileEnd, end - cursor);
+            }
+            session.sendChunk(block.array(), block.position());
+            int percent = (part + 1) * 100 / total;
+            if (percent != lastPercent) {
+                progress.accept(percent);
+                lastPercent = percent;
+            }
         }
     }
 
